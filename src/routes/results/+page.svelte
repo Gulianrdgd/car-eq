@@ -13,6 +13,7 @@
 	import ClipboardIcon from 'phosphor-svelte/lib/ClipboardText';
 	import EarIcon from 'phosphor-svelte/lib/Ear';
 	import SeatIcon from 'phosphor-svelte/lib/Armchair';
+	import WarningIcon from 'phosphor-svelte/lib/Warning';
 	import WaveformIcon from 'phosphor-svelte/lib/Waveform';
 	import { toast } from 'svelte-sonner';
 	import { tick } from 'svelte';
@@ -92,6 +93,19 @@
 			{#if delta}<p class={cn('font-mono text-base font-medium', delta.tone)}>{delta.text}</p>{/if}
 			<p class="text-muted-foreground text-sm">Typical deviation from 100 Hz to 10 kHz. Under ±2 dB is very good for a car.</p>
 		</section>
+
+		{#if session.suspect}
+			<div class="border-warn grid justify-items-start gap-3 border p-4 text-sm/relaxed" role="alert">
+				<p class="flex gap-3">
+					<WarningIcon class="text-warn mt-0.5 size-5 shrink-0" />
+					<span>
+						<strong class="font-semibold">Much worse than the last round.</strong> That is often a bad measurement: the phone moved, the
+						volume changed, or Bluetooth switched to call mode. Measure again before you change any slider.
+					</span>
+				</p>
+				<Button variant="outline" class="h-11" onclick={() => goto(resolve('/prepare'))}>Measure again</Button>
+			</div>
+		{/if}
 
 		<div class="flex flex-wrap gap-2">
 			{#each measuredSeats as s (s)}

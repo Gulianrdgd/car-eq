@@ -8,8 +8,12 @@
 	import Field from '#lib/components/eq/field.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { session } from '#lib/eq/session.svelte.js';
-	import { PRESETS, fmtF, parseList, type EarUse, type PresetKey } from '#lib/eq/dsp.js';
+	import { bandsOf, session } from '#lib/eq/session.svelte.js';
+	import { PRESETS, fmtF, type EarUse, type PresetKey } from '#lib/eq/dsp.js';
+
+	import CheckIcon from 'phosphor-svelte/lib/Check';
+	import { SLIDER_GROUPS, isShared } from '#lib/eq/shared.js';
+	import { cn } from '#lib/utils.js';
 
 	const EAR_USE: Record<EarUse, string> = {
 		bass: 'Use for bass below 100 Hz',
@@ -20,20 +24,21 @@
 	// edit a draft, write it to the session on save
 	let car = $state(session.car);
 	let bandsText = $state(session.bandsText);
+	let shared = $state(session.shared);
 	let range = $state(session.range);
 	let step = $state(String(session.step));
 	let earUse = $state(session.earUse);
 	let preset = $state(session.preset);
 	let confirmReset = $state(false);
 
-	const bands = $derived(parseList(bandsText).filter((f) => f >= 10 && f <= 22000).sort((a, b) => a - b));
+	const bands = $derived(bandsOf(bandsText, shared));
 	const bandsError = $derived(bands.length < 3 ? 'Enter at least 3 band frequencies, separated by commas.' : '');
 	const rangeError = $derived(!(range >= 1 && range <= 24) ? 'Use a number from 1 to 24.' : '');
 	const valid = $derived(!bandsError && !rangeError);
 
 	function save() {
 		const first = !session.setupDone;
-		session.saveSetup({ car, bandsText, range: Math.round(range), step: +step, earUse, preset });
+		session.saveSetup({ car, bandsText, shared, range: Math.round(range), step: +step, earUse, preset });
 		goto(resolve(first ? '/prepare' : '/'));
 	}
 </script>
@@ -51,26 +56,70 @@
 		<Input id="car" bind:value={car} placeholder="Golf 7 stock speakers" class="h-11 text-base md:text-sm" autocomplete="off" />
 	</Field>
 
-	<Field label="Band frequencies in Hz" for="bands">
-		<Textarea
-			id="bands"
-			bind:value={bandsText}
-			rows={2}
-			class="min-h-0 resize-none font-mono text-base md:text-sm"
-			autocomplete="off"
-			autocapitalize="off"
-			spellcheck="false"
-			aria-invalid={!!bandsError}
-			aria-describedby="bands-help"
-		/>
-		<p id="bands-help" class={bandsError ? 'text-destructive text-xs' : 'text-muted-foreground font-mono text-xs'}>
-			{#if bandsError}
-				{bandsError} Copy them from your EQ screen, e.g. 63, 250, 1k, 2.5k.
-			{:else}
-				{bands.length} bands: {bands.map(fmtF).join(' · ')}
-			{/if}
+	{#if !shared}
+		<Field label="Band frequencies in Hz" for="bands">
+			<Textarea
+				id="bands"
+				bind:value={bandsText}
+				rows={2}
+				class="min-h-0 resize-none font-mono text-base md:text-sm"
+				autocomplete="off"
+				autocapitalize="off"
+				spellcheck="false"
+				aria-invalid={!!bandsError}
+				aria-describedby="bands-help"
+			/>
+			<p id="bands-help" class={bandsError ? 'text-destructive text-xs' : 'text-muted-foreground font-mono text-xs'}>
+				{#if bandsError}
+					{bandsError} Copy them from your EQ screen, e.g. 63, 250, 1k, 2.5k.
+				{:else}
+					{bands.length} bands: {bands.map(fmtF).join(' · ')}
+				{/if}
+			</p>
+		</Field>
+	{/if}
+
+	<div class="grid gap-3">
+		<button
+			type="button"
+			role="checkbox"
+			aria-checked={shared}
+			class="ring-foreground/10 bg-card hover:bg-accent focus-visible:ring-ring flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left text-sm ring-1 transition-colors outline-none focus-visible:ring-2"
+			onclick={() => (shared = !shared)}
+		>
+			<span class={cn('grid size-6 shrink-0 place-items-center border', shared ? 'bg-primary border-primary text-primary-foreground' : 'border-input')}>
+				{#if shared}<CheckIcon weight="bold" class="size-4" />{/if}
+			</span>
+			<span class="font-medium">My radio shows 48 sliders but has 16 bands</span>
+		</button>
+		{#if !shared && isShared(bandsOf(bandsText))}
+			<p class="border-primary border-l-2 pl-3 text-sm/relaxed">
+				These 48 frequencies also appear on radios that have only 16 bands. Do the check below before you start.
+			</p>
+		{/if}
+		<p class="text-muted-foreground text-xs/relaxed">
+			Some cheap Android car radios, such as the Junsun V1 Plus, show 48 sliders while the sound chip has 16 bands. Three
+			neighbours then set the same band, and the last one you move wins. With this on, the page tunes the 16 bands and
+			shows which three sliders to set together. Leave it off for any other radio.
 		</p>
-	</Field>
+		<details class="text-sm/relaxed">
+			<summary class="cursor-pointer py-3 font-medium">How to check your radio</summary>
+			<ol class="text-muted-foreground grid list-decimal gap-1 pl-5">
+				<li>Set every slider to 0 and play a 400 Hz tone at a low volume.</li>
+				<li>Pull 300 Hz all the way down. The tone gets quieter.</li>
+				<li>Move 450 Hz one step up and back to 0. Leave 300 Hz down.</li>
+				<li>If the tone is loud again, turn this on. If it stays quiet, leave it off.</li>
+			</ol>
+		</details>
+		{#if shared}
+			<p class="text-muted-foreground font-mono text-xs/relaxed">
+				Sliders per band: {SLIDER_GROUPS.map((g) => g.join(', ')).join(' · ')}
+			</p>
+		{/if}
+		{#if session.setupDone && shared !== session.shared}
+			<p class="text-sm/relaxed">Saving keeps your history but clears the current measurement, so measure again after this.</p>
+		{/if}
+	</div>
 
 	<div class="flex flex-wrap items-end gap-4">
 		<Field label="Max ± per slider" for="range">

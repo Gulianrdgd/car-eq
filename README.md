@@ -53,6 +53,14 @@ You can also measure the passenger seat, tune the bass by ear, go back to the va
 
 When Claude answers `next=done`, the page shows an overview: the fit of the first and the latest measurement, both responses on one chart, the fit per round and how far each slider moved from where you started. It can also play pink noise or a song from your phone shaped like each measurement, so you can switch between before, after and the target on headphones. The bass will sound thinner than it is in the car, because phone mics pick up little of it. The overview of any car is also on the cars page.
 
+## 48 sliders, 16 bands
+
+Some cheap Android car radios, such as the Junsun V1 Plus, show 48 sliders from 16 Hz to 16 kHz while the sound chip has 16 bands. Three neighbours (300, 400 and 450 Hz, for example) set the same band, and the one you move last wins. Turn on "My radio shows 48 sliders but has 16 bands" in Setup for such a radio. The page then tunes the 16 real bands and shows which three sliders to set to the same value. It is off by default, so an EQ with 48 real bands works as usual.
+
+If you turn it on for a car you already tuned, the history keeps the last value of each three, which is what the unit kept if you set the sliders from low to high.
+
+To check your own unit, play a 400 Hz tone, pull 300 Hz all the way down, then move 450 Hz one step and back to 0. If the tone gets loud again, the sliders share a band and you need the setting.
+
 ## More than one car
 
 The car button in the header opens a list of every car you have set up, with its fit, number of rounds and current slider values. "Add a car" starts a new setup and keeps the others. Each car keeps its own bands, target, history and measurements in local storage.
@@ -99,6 +107,7 @@ The measuring and tuning logic is in `src/lib/eq/`:
 
 - `dsp.ts` has the FFT, the 1/6-octave analysis, the target curves and the slider suggestion.
 - `ceq.ts` writes the `CEQ1` text and reads `CEQ-SET` replies.
+- `shared.ts` knows the EQ that shows 48 sliders for 16 bands.
 - `session.svelte.ts` holds the state of the tuning loop and saves it to local storage.
 - `audio.svelte.ts` plays the pink noise and the ear test, and records from the mic.
 

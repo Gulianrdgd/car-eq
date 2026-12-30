@@ -13,6 +13,8 @@ import {
 } from './dsp';
 import { exportCeq, toThird, type CeqSet, type Lvl, type Next, type Seat } from './ceq';
 
+import { REAL_BANDS, perBand, perSlider } from './shared';
+
 export type { Seat };
 export const SEATS: Seat[] = ['driver', 'passenger'];
 export const SEAT_NAMES: Record<Seat, string> = { driver: 'Driver seat', passenger: 'Passenger seat' };
@@ -47,7 +49,7 @@ const DEFAULT_BANDS = '25, 40, 63, 100, 160, 250, 400, 630, 1k, 2.5k, 6.3k, 16k'
 const KEY = 'careq.v3';
 /** Every car that was set up, by id, so you can switch between them. */
 const CARS_KEY = 'careq.cars';
-const PERSISTED = ['id', 'car', 'bandsText', 'range', 'step', 'earUse', 'setupDone', 'preset', 'bass', 'treble', 'it', 'cur', 'note', 'next', 'checklist', 'ear', 'recs', 'history'] as const;
+const PERSISTED = ['id', 'car', 'bandsText', 'shared', 'range', 'step', 'earUse', 'setupDone', 'preset', 'bass', 'treble', 'it', 'cur', 'note', 'next', 'checklist', 'ear', 'recs', 'history'] as const;
 
 const storage = {
 	get(key: string): Record<string, any> {
@@ -68,10 +70,12 @@ const storage = {
 
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
-export const bandsOf = (text: string) =>
-	parseList(text)
-		.filter((f) => f >= 10 && f <= 22000)
-		.sort((a, b) => a - b);
+export const bandsOf = (text: string, shared = false) =>
+	shared
+		? REAL_BANDS
+		: parseList(text)
+				.filter((f) => f >= 10 && f <= 22000)
+				.sort((a, b) => a - b);
 
 /** A saved car: the persisted fields of a session, plus when it was last used. */
 export type CarSnapshot = { [K in (typeof PERSISTED)[number]]: Session[K] } & { updated: number };
@@ -91,6 +95,8 @@ class Session {
 	// setup
 	car = $state('');
 	bandsText = $state(DEFAULT_BANDS);
+	/** the radio shows 48 sliders for 16 bands */
+	shared = $state(false);
 	range = $state(12);
 	step = $state(1);
 	earUse = $state<EarUse>('bass');
@@ -162,7 +168,7 @@ class Session {
 		storage.set(CARS_KEY, all);
 	}
 
-	bands = $derived(bandsOf(this.bandsText));
+	bands = $derived(bandsOf(this.bandsText, this.shared));
 
 	target = $derived(GRID.map((f) => targetAt(f, this.preset, this.bass, this.treble)));
 
@@ -183,6 +189,8 @@ class Session {
 	fit = $derived(this.basisSeat ? this.fits[this.basisSeat] : null);
 
 	prev = $derived(this.history.at(-1) ?? null);
+	/** A jump this big is more often a bad measurement than a bad setting. */
+	suspect = $derived(this.fit != null && this.prev?.fit != null && this.fit - this.prev.fit > 3);
 
 	/** The tool's own suggestion (the v2 algorithm), starting from the current values. */
 	suggestion = $derived(
@@ -222,8 +230,20 @@ class Session {
 		})
 	);
 
-	saveSetup(o: { car: string; bandsText: string; range: number; step: number; earUse: EarUse; preset: PresetKey }) {
+	saveSetup(o: { car: string; bandsText: string; shared?: boolean; range: number; step: number; earUse: EarUse; preset: PresetKey }) {
+		const switched = (o.shared ?? this.shared) !== this.shared;
 		Object.assign(this, o, { setupDone: true });
+		if (switched) {
+			const convert = this.shared ? perBand : perSlider;
+			this.cur = convert(this.cur);
+			if (this.cur.length !== this.bands.length) this.cur = [];
+			this.history = this.history.map((h) => ({ ...h, cur: convert(h.cur) }));
+			// measured with sliders that worked differently from what the page assumed
+			this.recs = { driver: [], passenger: [] };
+			this.ear = {};
+			this.checklist = {};
+			this.next = { kind: 'measure' };
+		}
 		// keep one value per band, within range
 		this.cur = this.bands.map((_, i) => Math.max(-this.range, Math.min(this.range, this.cur[i] ?? 0)));
 	}

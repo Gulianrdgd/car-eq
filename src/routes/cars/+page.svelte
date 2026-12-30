@@ -67,7 +67,7 @@
 					</div>
 				</dl>
 				<p class="text-muted-foreground flex flex-wrap gap-x-3 font-mono text-xs tabular-nums">
-					{#each bandsOf(c.bandsText) as f, i (f)}
+					{#each bandsOf(c.bandsText, c.shared) as f, i (f)}
 						<span class="whitespace-nowrap">{fmtF(f)} <span class="text-foreground">{gain(c.cur[i] ?? 0)}</span></span>
 					{/each}
 				</p>
